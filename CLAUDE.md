@@ -169,8 +169,10 @@ toxic-lfs changes marked with a `// toxic-lfs:` comment where that helps future 
 - No CI for `main`, by decision (2026-12-06). Matt makes changes by hand with a local `dotnet test`,
   and upstream's `.github/workflows/dotnet-core.yml` only runs on `master`. If outside PRs ever arrive,
   add a separate small workflow file rather than editing upstream's.
-- Next, as a separate project: a generic org-level self-hosted runner for UE/Unity/Godot builds, using
-  labels and a dedicated runner account (planning started 2026-12-06).
+- The org's self-hosted runner for UE/Unity/Godot builds now lives in its own private repo,
+  `Odd-Acre-Studios/build-runner` (local `E:/code/build-runner`), with its setup notes, gotchas and selftest.
+  Its account saves the toxic-lfs login in its own Credential Manager, and its selftest pulls an LFS fixture
+  from the toxic-lfs project `build-runner`. Phases R1–R5 were done on 2026-12-07, with the selftest passing.
 
 ## End-to-end test (Phase 4; re-run after a redeploy or an upstream merge)
 

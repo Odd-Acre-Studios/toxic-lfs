@@ -133,7 +133,7 @@ toxic-lfs changes marked with a `// toxic-lfs:` comment where that helps future 
 
 - Phase 1 (inventory) and Phase 2 (teardown of the old LFS server): **done** on 2026-12-06. The old
   stack, buckets, log group, the old endpoint's credential, its git config entries and the old
-  repo-level Actions runner are all removed. Config backups are in `E:/code/scratch/*-before.txt`.
+  repo-level Actions runner are all removed. Its config backups were deleted after Phase 4.
   Archived local repos still point at the dead endpoint, on purpose.
 - Repo transferred to `Odd-Acre-Studios` on 2026-12-06.
 - Phase 3: **done** on 2026-12-06. Stack `toxic-lfs` was deployed from commit `87067b0`
@@ -155,7 +155,7 @@ toxic-lfs changes marked with a `// toxic-lfs:` comment where that helps future 
   Manager entry is `git:https://<api-id>.execute-api.us-east-1.amazonaws.com`, the only `execute-api`
   entry. GCM also added `credential.https://<api-id>...provider=generic` to the global gitconfig, which
   is expected. Verified: `credential.helper=manager` at system and global level, no `useHttpPath` for
-  this host, no global `lfs.url`. Log (no password) and backups: `E:/code/scratch/phase3b-*`.
+  this host, no global `lfs.url`. Its log and backups were deleted after Phase 4.
 - Phase 4 (end-to-end test): **done** on 2026-12-06, and every check passed. Matt ran a reviewed test
   script, which made the commits in throwaway repos, and Claude did the read-only checks. Results: a
   168 MB push went straight to S3 at about 39 MB/s with no credential prompt and no lock warnings. All

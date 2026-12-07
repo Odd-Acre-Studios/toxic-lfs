@@ -130,10 +130,11 @@ toxic-lfs changes marked with a `// toxic-lfs:` comment where that helps future 
   repo-level Actions runner are all removed. Config backups are in `E:/code/scratch/*-before.txt`.
   Archived local repos still point at the dead endpoint, on purpose.
 - Repo transferred to `Odd-Acre-Studios` on 2026-12-06.
-- Phase 3 (in progress, 2026-12-06): the code change and tests (59 passing), template (passes
-  validate-template), scripts and README are written and committed. `dotnet tool restore` was run, and
-  a local zip check passed (40 entries, no backslash paths). **Not yet deployed:** Matt runs the first
-  `scripts/deploy.sh` himself.
+- Phase 3: **done** on 2026-12-06. Stack `toxic-lfs` was deployed from commit `87067b0`
+  (`CREATE_COMPLETE`). Get the base URL from the stack output `LfsBaseUrl`; the API ID stays out of
+  this public repo. Verified: role has only the two inline policies, buckets block public access and use
+  SSE-S3, log group retention is 14 days, and calls without credentials get 401 (missing project: 404).
+  Amazon.Lambda.Tools was removed from the NuGet cache afterwards.
 - Matt doesn't want leftover tooling: after a deploy, propose removing Amazon.Lambda.Tools from the
   NuGet cache (`~/.nuget/packages/amazon.lambda.tools`). `deploy.sh` deletes its local `build/` zip
   itself, and runs `dotnet tool restore` again next time, so removal is safe.

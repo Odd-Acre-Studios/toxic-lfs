@@ -1,0 +1,7 @@
+# toxic-lfs: pin line endings for files that must stay LF whatever core.autocrlf says
+# (bash scripts break with CRLF in Git Bash, Linux and CI).
+# There's deliberately no "* text=auto": upstream stores some files with CRLF, and renormalizing
+# them would make every upstream merge conflict.
+*.sh   text eol=lf
+*.yaml text eol=lf
+*.yml  text eol=lf

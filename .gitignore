@@ -288,3 +288,5 @@ __pycache__/
 *.xsd.cs
 
 credentials.json
+# toxic-lfs: deploy.sh build output
+build/

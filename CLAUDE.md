@@ -40,16 +40,36 @@ then `git merge upstream/master`. Resolve conflicts while keeping our per-projec
 responses and our template/script changes. Run `dotnet test`, and show Matt the result before any push
 or redeploy. **Never rebase or force-push `main`.**
 
-## Where things live (target layout; update as built)
+## Where things live
 
-- `src/`: upstream library. Our changes: a `{project}` route segment on the objects and locks
-  controllers, project-name validation, per-request S3 key prefix `<project>/<oid>`, and the locks
-  routes returning 501.
-- `hosting/`: upstream Lambda host (`Estranged.Lfs.Hosting.Lambda`).
-- `tests/Estranged.Lfs.Tests`: tests for routing, validation, key prefix and 501 locks.
-- `infra/toxic-lfs.yaml`: our CloudFormation template (based on upstream's 6.1.0 `git-lfs.yaml`).
-- `scripts/`: `deploy.sh`, `new-project.sh`, `usage.sh`, `delete-project.sh`, `teardown.sh` (bash,
-  Git Bash-safe).
+- `src/Estranged.Lfs.Data/LfsProject.cs`: project-name and OID validation, plus `ObjectKey(project, oid)`,
+  which returns `<project>/<oid>`.
+- `src/Estranged.Lfs.Data/ObjectManager.cs` and `IObjectManager.cs`: these methods take `project`. The
+  manager passes `<project>/<oid>` as the key to `IBlobAdapter`, so **neither adapter changed** (the S3
+  adapter still prepends its fixed `KeyPrefix`, which is unset). An invalid OID gets a per-object 422
+  error.
+- `src/Estranged.Lfs.Api/Controllers/`: `ObjectsController` is routed at `{project}/objects`.
+  `LocksController` is routed at `{project}/locks` (`GET`, `POST`, `POST verify`, `POST {id}/unlock`) and
+  every route returns 501.
+- `src/Estranged.Lfs.Api/Filters/ValidateProjectAttribute.cs`: answers 400 for a bad `{project}`. It runs
+  after the global `BasicAuthFilter`, so unauthenticated callers get 401. A missing project matches no
+  route, so it gets 404.
+- `hosting/Estranged.Lfs.Hosting.Lambda`: upstream host, unchanged. `Startup.cs` doesn't set `KeyPrefix`.
+- `tests/Estranged.Lfs.Tests/Api/RoutingTests.cs` (an in-memory TestServer) and `Data/*Tests.cs`.
+- `infra/toxic-lfs.yaml`: the CloudFormation template (based on upstream's 6.1.0 `git-lfs.yaml`).
+- `scripts/lib.sh` (shared helpers), plus `deploy.sh`, `new-project.sh`, `usage.sh`, `delete-project.sh`
+  and `teardown.sh`.
+- `.config/dotnet-tools.json`: pins Amazon.Lambda.Tools 7.0.0. `.gitattributes` pins `*.sh`/`*.yaml`/`*.yml`
+  to LF.
+- `README.md`: the user-facing docs: deploy, password setup, the new-project checklist, the CI snippet
+  and the gotchas.
+
+## Editing upstream files
+
+Upstream stores some files with CRLF line endings and a BOM. Edit them in place (minimal edits). Never
+rewrite a whole upstream file with Write, because the line-ending change makes every line differ and
+breaks merges. There's deliberately no `* text=auto` in `.gitattributes`, for the same reason. Keep
+toxic-lfs changes marked with a `// toxic-lfs:` comment where that helps future merges.
 
 ## Design requirements
 
@@ -77,8 +97,14 @@ or redeploy. **Never rebase or force-push `main`.**
 
 - Upstream's template points the Lambda zip at `ae-infrastructure-${AWS::Region}`, which exists only in
   eu-west-1. We host our own zip in a private bucket.
-- Upstream's `POST locks/verify` returns 404, but git-lfs only disables lock checks by itself on 501.
+- Locks: git-lfs 2.13–3.8.1 (`locking/locks.go`) treats **404 or 501** from `locks/verify` as "no
+  locking API" and silently writes `lfs.<url>.locksverify=false` to the repo's local config. The
+  brief's claim that only 501 works was wrong for these versions. We return 501 anyway, to be explicit.
   Never mark files `lockable` (git-lfs makes them read-only, and Blender/Unreal can't save them).
+- AWS CLI text output on Windows ends in `\r\n`. Scripts strip it (`awsr` in `scripts/lib.sh`).
+- .NET regex `$` matches before a trailing `\n`, so anchor validation regexes with `\A`…`\z`.
+- The storage bucket is `Retain`, so after `teardown.sh` a redeploy fails until the bucket is removed by
+  hand. A Deployment is a snapshot: rename `RestDeployment` if `RestApi.Body` changes.
 - CloudFormation only updates the Lambda when the code's `S3Key` changes, so use a unique key per build.
 - Build the zip with `dotnet lambda package`. Windows PowerShell 5.1 `Compress-Archive` can write
   backslash paths that break on Linux.
@@ -102,8 +128,15 @@ or redeploy. **Never rebase or force-push `main`.**
   repo-level Actions runner are all removed. Config backups are in `E:/code/scratch/*-before.txt`.
   Archived local repos still point at the dead endpoint, on purpose.
 - Repo transferred to `Odd-Acre-Studios` on 2026-12-06.
-- **Next: Phase 3**: code changes and tests, `infra/`, `scripts/`, README, then a deploy proposal.
-  Then Phase 3b (point this machine at toxic-lfs) and Phase 4 (end-to-end test using a local bare repo
-  and the projects `lfs-selftest` and `lfs-selftest-b`).
+- Phase 3 (in progress, 2026-12-06): the code change and tests (59 passing), template (passes
+  validate-template), scripts and README are written. **Not yet deployed.** Pending approvals:
+  `dotnet tool restore` (Amazon.Lambda.Tools) and the first `scripts/deploy.sh`.
+- The LFS username is `toxic`. Matt keeps the password in his password manager and always types it
+  himself.
+- Next: Phase 3b (point this machine at toxic-lfs; this includes proposing upgrades to Git for Windows
+  2.56.1, Git LFS 3.8.1 and Git Credential Manager 3.0.2), then Phase 4 (end-to-end test using a local
+  bare repo and the projects `lfs-selftest` and `lfs-selftest-b`).
+- Upstream's `.github/workflows/dotnet-core.yml` only runs on `master`, so our `main` has no CI yet
+  (an optional follow-up).
 - Later, a separate project: a generic org-level self-hosted runner for UE/Unity/Godot builds, using
   labels and a dedicated runner account.

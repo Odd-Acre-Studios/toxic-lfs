@@ -70,16 +70,15 @@ account can read. That's accepted for a solo setup. It's never written to this r
 
 Git Credential Manager (`credential.helper=manager`) stores **one login per host**, and it covers
 every project path under `/lfs/`. Don't set `credential.useHttpPath` for this host, and don't set a
-global `lfs.url`. Run this yourself and type the password where shown; don't paste it into anything
-that logs:
+global `lfs.url`. Run this yourself in a Git Bash window. It prompts silently, so the password never
+appears on screen, in shell history (a heredoc with the password typed in *would* be saved to
+`~/.bash_history`) or in the process list (`printf` is a bash builtin):
 
 ```bash
-git credential approve <<EOF
-protocol=https
-host=<api-id>.execute-api.us-east-1.amazonaws.com
-username=toxic
-password=<type it here>
-EOF
+read -rsp 'toxic-lfs password: ' P; echo
+printf 'protocol=https\nhost=%s\nusername=toxic\npassword=%s\n\n' \
+  '<api-id>.execute-api.us-east-1.amazonaws.com' "$P" | git credential approve
+unset P
 ```
 
 To check it worked (this shows names only):

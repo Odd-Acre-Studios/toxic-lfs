@@ -140,9 +140,48 @@ toxic-lfs changes marked with a `// toxic-lfs:` comment where that helps future 
   itself, and runs `dotnet tool restore` again next time, so removal is safe.
 - The LFS username is `toxic`. Matt keeps the password in his password manager and always types it
   himself.
-- Next: Phase 3b (point this machine at toxic-lfs; this includes proposing upgrades to Git for Windows
-  2.56.1, Git LFS 3.8.1 and Git Credential Manager 3.0.2), then Phase 4 (end-to-end test using a local
-  bare repo and the projects `lfs-selftest` and `lfs-selftest-b`).
+- Phase 3b (machine tooling): **done** on 2026-12-06. Matt ran a temporary PowerShell script outside
+  Claude Code, because the Git installer replaces bash.exe. The script has since been deleted.
+  `winget upgrade Git.Git` took git 2.55.0 to 2.56.1.windows.2, git-lfs 3.7.1 to 3.8.1 (fixes
+  CVE-2026-105803) and Git Credential Manager 2.8.0 to 3.1.0 (marked pre-release upstream). The
+  installer's only system gitconfig change was `http.sslcainfo`, which moved from `mingw64` to `ucrt64`.
+  `git lfs install` was run again. The `toxic` login was saved by a silent prompt, and its Credential
+  Manager entry is `git:https://<api-id>.execute-api.us-east-1.amazonaws.com`, the only `execute-api`
+  entry. GCM also added `credential.https://<api-id>...provider=generic` to the global gitconfig, which
+  is expected. Verified: `credential.helper=manager` at system and global level, no `useHttpPath` for
+  this host, no global `lfs.url`. Log (no password) and backups: `E:/code/scratch/phase3b-*`.
+- **Next: Phase 4**, waiting for Matt's "go".
+
+## Phase 4 plan (end-to-end test, from the original brief)
+
+Work in `E:/code/scratch/toxic-lfs-test`, with no GitHub involved: use a **local bare repo** as
+`origin`, so git data goes to the bare repo and LFS data goes to toxic-lfs. Creating the scratch repos
+and test files needs no approval. Pushes to toxic-lfs, the `--delete` run and the final cleanup are
+proposals (rule 3). Report pass or fail for each check. If something fails, show the evidence and a
+proposed fix before changing anything.
+
+1. Set up project `lfs-selftest` with the files from `scripts/new-project.sh lfs-selftest --url
+   <LfsBaseUrl> --out <dir>`. Commit `.gitattributes` first.
+2. Add test files: a 1 KB binary, a 10 MB random `.uasset`, a ~150 MB random `.pak`, a `.png` with a
+   space in its name, and a `.json` file that must stay **out** of LFS.
+3. Before pushing, check that `git lfs ls-files` lists exactly the binaries, that `git show HEAD:<path>`
+   returns a pointer for an LFS file, and that the `.json` isn't in LFS.
+4. Push. It must **not** ask for credentials (the saved login covers it), and there must be no lock
+   warnings.
+5. In S3, every object must be under `lfs-selftest/`, with nothing at the bucket root.
+6. Clone from the bare repo into a second folder with `GIT_LFS_SKIP_SMUDGE=1`, run `git lfs pull`, and
+   check that every file's SHA-256 matches the original.
+7. Negative tests: a wrong password gets 401, a URL without a project segment is rejected, and a bad
+   project name (`Bad_Name`) is rejected. Also check that `/<project>/locks/verify` with valid
+   credentials returns 501, without printing the password: use the credential helper, never echo it.
+8. Repeat steps 1–4 briefly as `lfs-selftest-b`, then check that `scripts/usage.sh` shows both projects
+   separately.
+9. Run `scripts/delete-project.sh lfs-selftest-b` as a dry run, then with `--delete`. Confirm that only
+   that prefix is gone.
+10. Check the Lambda's CloudWatch logs (`/aws/lambda/toxic-lfs`; use `MSYS_NO_PATHCONV=1`) for errors
+    during the whole run.
+11. Clean up: delete both test prefixes and the scratch folder. Keep the password saved in Credential
+    Manager.
 - Upstream's `.github/workflows/dotnet-core.yml` only runs on `master`, so our `main` has no CI yet
   (an optional follow-up).
 - Later, a separate project: a generic org-level self-hosted runner for UE/Unity/Godot builds, using

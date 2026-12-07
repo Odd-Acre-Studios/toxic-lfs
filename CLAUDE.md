@@ -165,9 +165,11 @@ toxic-lfs changes marked with a `// toxic-lfs:` comment where that helps future 
   removed only its own prefix. The Lambda logs showed no faults. After cleanup the bucket was empty
   again, and the scratch test folder was deleted.
 - toxic-lfs is ready for game repos (see README "Starting a new game project").
-- Optional follow-ups: CI for `main` (upstream's `.github/workflows/dotnet-core.yml` only runs on
-  `master`). Later, a separate project: a generic org-level self-hosted runner for UE/Unity/Godot
-  builds, using labels and a dedicated runner account.
+- No CI for `main`, by decision (2026-12-06). Matt makes changes by hand with a local `dotnet test`,
+  and upstream's `.github/workflows/dotnet-core.yml` only runs on `master`. If outside PRs ever arrive,
+  add a separate small workflow file rather than editing upstream's.
+- Next, as a separate project: a generic org-level self-hosted runner for UE/Unity/Godot builds, using
+  labels and a dedicated runner account (planning started 2026-12-06).
 
 ## End-to-end test (Phase 4; re-run after a redeploy or an upstream merge)
 

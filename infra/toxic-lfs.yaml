@@ -1,0 +1,235 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  toxic-lfs: a self-hosted Git LFS server (Estranged.Lfs fork) on API Gateway, Lambda and S3.
+  One endpoint and one bucket; each repo stores objects under its own <project>/ prefix.
+  Based on upstream Estranged.Lfs 6.1.0 git-lfs.yaml. Deploy with scripts/deploy.sh.
+
+Parameters:
+  GitLfsUsername:
+    Type: String
+    Description: Username git clients send. Not a secret. Printable ASCII without spaces or ':'.
+    AllowedPattern: "^[!-9;-~]+$"
+    ConstraintDescription: printable ASCII with no spaces and no ':'
+  GitLfsPassword:
+    Type: String
+    NoEcho: true
+    Description: Password git clients send. Long and alphanumeric only (the auth filter splits on ':').
+    MinLength: 20
+    AllowedPattern: "^[A-Za-z0-9]+$"
+    ConstraintDescription: at least 20 characters, letters and digits only
+  CodeBucket:
+    Type: String
+    Description: Artifacts bucket holding the Lambda zip (created by scripts/deploy.sh).
+  CodeKey:
+    Type: String
+    Description: S3 key of the Lambda zip. Must be unique per build, or CloudFormation won't update the code.
+
+Resources:
+  StorageBucket:
+    Type: AWS::S3::Bucket
+    # Deliberate: deleting the stack must never delete LFS data. Remove the bucket by hand (see README).
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub "toxic-lfs-storage-${AWS::AccountId}"
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      # Versioning is deliberately off: keys are content hashes, so objects never change.
+      LifecycleConfiguration:
+        Rules:
+          - Id: abort-incomplete-multipart-uploads
+            Status: Enabled
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 7
+      Tags:
+        - Key: system
+          Value: toxic-lfs
+
+  StorageBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref StorageBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt StorageBucket.Arn
+              - !Sub "${StorageBucket.Arn}/*"
+            Condition:
+              Bool:
+                aws:SecureTransport: "false"
+
+  # Owned by the stack so it gets a retention period and is deleted with the stack.
+  # (Without this, Lambda creates /aws/lambda/<function> itself and it outlives the stack.)
+  LogGroup:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      LogGroupName: /aws/lambda/toxic-lfs
+      RetentionInDays: 14
+      Tags:
+        - Key: system
+          Value: toxic-lfs
+
+  SigningLambdaRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      # Least privilege: only this stack's storage bucket and log group (upstream uses AmazonS3FullAccess).
+      Policies:
+        - PolicyName: toxic-lfs-storage
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: ReadWriteObjects
+                Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                Resource: !Sub "${StorageBucket.Arn}/*"
+              # Without ListBucket, S3 answers 403 instead of 404 for a missing object,
+              # and the download path would pass that 403 to git-lfs.
+              - Sid: ListBucketFor404s
+                Effect: Allow
+                Action: s3:ListBucket
+                Resource: !GetAtt StorageBucket.Arn
+        - PolicyName: toxic-lfs-logs
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !GetAtt LogGroup.Arn
+      Tags:
+        - Key: system
+          Value: toxic-lfs
+
+  SigningLambda:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: toxic-lfs
+      Description: Signs S3 URLs for Git LFS (toxic-lfs, per-project prefixes)
+      Code:
+        S3Bucket: !Ref CodeBucket
+        S3Key: !Ref CodeKey
+      Handler: Estranged.Lfs.Hosting.Lambda::Estranged.Lfs.Hosting.Lambda.LambdaEntryPoint::FunctionHandlerAsync
+      Runtime: dotnet10
+      MemorySize: 512
+      Timeout: 30
+      Role: !GetAtt SigningLambdaRole.Arn
+      LoggingConfig:
+        LogGroup: !Ref LogGroup
+      Environment:
+        Variables:
+          LFS_BUCKET: !Ref StorageBucket
+          LFS_USERNAME: !Ref GitLfsUsername
+          LFS_PASSWORD: !Ref GitLfsPassword
+          # LFS_CLOUDFRONT_DOMAIN is deliberately unset; see README "CloudFront (later)".
+      Tags:
+        - Key: system
+          Value: toxic-lfs
+
+  RestApi:
+    Type: AWS::ApiGateway::RestApi
+    Properties:
+      Name: toxic-lfs
+      Description: toxic-lfs Git LFS endpoint
+      EndpointConfiguration:
+        Types:
+          - REGIONAL
+      FailOnWarnings: true
+      Body:
+        swagger: "2.0"
+        info:
+          title: toxic-lfs
+          description: Proxies every path to the signing Lambda (/<project>/objects/batch, /<project>/locks/...).
+          version: "1.0.0"
+        paths:
+          /{proxy+}:
+            x-amazon-apigateway-any-method:
+              produces:
+                - application/json
+              parameters:
+                - name: proxy
+                  in: path
+                  required: true
+                  type: string
+              responses: {}
+              x-amazon-apigateway-integration:
+                responses:
+                  default:
+                    statusCode: 200
+                uri: !Sub "arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${SigningLambda.Arn}/invocations"
+                passthroughBehavior: when_no_match
+                httpMethod: POST
+                contentHandling: CONVERT_TO_TEXT
+                type: aws_proxy
+      Tags:
+        - Key: system
+          Value: toxic-lfs
+
+  # Note: a Deployment is a snapshot of the API. If you change RestApi.Body, rename this resource
+  # (e.g. RestDeploymentV2) so CloudFormation creates a new deployment; otherwise the change won't go live.
+  RestDeployment:
+    Type: AWS::ApiGateway::Deployment
+    Properties:
+      RestApiId: !Ref RestApi
+      Description: toxic-lfs
+
+  RestStage:
+    Type: AWS::ApiGateway::Stage
+    Properties:
+      RestApiId: !Ref RestApi
+      DeploymentId: !Ref RestDeployment
+      StageName: lfs
+      # A cheap guard against runaway clients or abuse running up Lambda costs.
+      MethodSettings:
+        - ResourcePath: "/*"
+          HttpMethod: "*"
+          ThrottlingBurstLimit: 100
+          ThrottlingRateLimit: 50
+      Tags:
+        - Key: system
+          Value: toxic-lfs
+
+  SigningLambdaGatewayPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !GetAtt SigningLambda.Arn
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${RestApi}/*"
+
+Outputs:
+  LfsBaseUrl:
+    Description: Base Git LFS URL. Each repo appends /<project> in its .lfsconfig.
+    Value: !Sub "https://${RestApi}.execute-api.${AWS::Region}.amazonaws.com/${RestStage}"
+  StorageBucketName:
+    Description: Bucket holding LFS objects under <project>/<oid>
+    Value: !Ref StorageBucket
+  FunctionName:
+    Description: The signing Lambda
+    Value: !Ref SigningLambda

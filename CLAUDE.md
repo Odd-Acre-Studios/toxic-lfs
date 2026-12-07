@@ -122,6 +122,12 @@ toxic-lfs changes marked with a `// toxic-lfs:` comment where that helps future 
   `git lfs pull`. Never write the password to disk (no `_netrc`).
 - GitHub Free: org-level secrets don't reach private repos. Plan: the org runner's own Windows account
   saves the toxic-lfs login in its Credential Manager, so game repos need no LFS secrets.
+- git-lfs sends its first request in each process without credentials and retries after the 401.
+  Upstream's `BasicAuthFilter` logs that as `[Error] ... Error getting Basic credentials` (twice per
+  request), so one or two of these per push or pull is normal. A wrong password logs
+  `Error from DictionaryAuthenticator`. Real faults show up as exceptions or timeouts.
+- In Git Bash, `sort` uses the locale (`assets/` sorts before `Content/`). Use `LC_ALL=C sort` when
+  comparing against a fixed list.
 
 ## Status
 
@@ -150,15 +156,28 @@ toxic-lfs changes marked with a `// toxic-lfs:` comment where that helps future 
   entry. GCM also added `credential.https://<api-id>...provider=generic` to the global gitconfig, which
   is expected. Verified: `credential.helper=manager` at system and global level, no `useHttpPath` for
   this host, no global `lfs.url`. Log (no password) and backups: `E:/code/scratch/phase3b-*`.
-- **Next: Phase 4**, waiting for Matt's "go".
+- Phase 4 (end-to-end test): **done** on 2026-12-06, and every check passed. Matt ran a reviewed test
+  script, which made the commits in throwaway repos, and Claude did the read-only checks. Results: a
+  168 MB push went straight to S3 at about 39 MB/s with no credential prompt and no lock warnings. All
+  objects landed under their project prefix. The SHA-256 of every file matched after
+  `GIT_LFS_SKIP_SMUDGE=1` clone + `git lfs pull`. Wrong password got 401, no project 404, `Bad_Name`
+  400, and `locks/verify` 501. `usage.sh` showed the two projects separately, and `delete-project.sh`
+  removed only its own prefix. The Lambda logs showed no faults. After cleanup the bucket was empty
+  again, and the scratch test folder was deleted.
+- toxic-lfs is ready for game repos (see README "Starting a new game project").
+- Optional follow-ups: CI for `main` (upstream's `.github/workflows/dotnet-core.yml` only runs on
+  `master`). Later, a separate project: a generic org-level self-hosted runner for UE/Unity/Godot
+  builds, using labels and a dedicated runner account.
 
-## Phase 4 plan (end-to-end test, from the original brief)
+## End-to-end test (Phase 4; re-run after a redeploy or an upstream merge)
 
 Work in `E:/code/scratch/toxic-lfs-test`, with no GitHub involved: use a **local bare repo** as
-`origin`, so git data goes to the bare repo and LFS data goes to toxic-lfs. Creating the scratch repos
-and test files needs no approval. Pushes to toxic-lfs, the `--delete` run and the final cleanup are
-proposals (rule 3). Report pass or fail for each check. If something fails, show the evidence and a
-proposed fix before changing anything.
+`origin`, so git data goes to the bare repo and LFS data goes to toxic-lfs. Matt makes every commit,
+even in throwaway repos. So write the steps that need commits or pushes (1–4, 6–8) as a script that Matt
+reviews and runs. The script writes PASS/FAIL lines to a results file and everything to a log. Claude
+then does the read-only checks (5, 8's `usage.sh`, 10) and writes a marker file. After that, Matt runs
+a second, reviewed cleanup script (9, 11), which refuses to start without the marker. Never print the
+password. If something fails, show the evidence and a proposed fix before changing anything.
 
 1. Set up project `lfs-selftest` with the files from `scripts/new-project.sh lfs-selftest --url
    <LfsBaseUrl> --out <dir>`. Commit `.gitattributes` first.
@@ -182,7 +201,3 @@ proposed fix before changing anything.
     during the whole run.
 11. Clean up: delete both test prefixes and the scratch folder. Keep the password saved in Credential
     Manager.
-- Upstream's `.github/workflows/dotnet-core.yml` only runs on `master`, so our `main` has no CI yet
-  (an optional follow-up).
-- Later, a separate project: a generic org-level self-hosted runner for UE/Unity/Godot builds, using
-  labels and a dedicated runner account.

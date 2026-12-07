@@ -191,6 +191,9 @@ over.
   anyway.
 - **No `s3:ListBucket` means S3 returns 403 instead of 404** for missing objects, and that status
   goes straight to clients.
+- **"Error getting Basic credentials" in the Lambda logs is normal.** git-lfs sends its first request
+  without credentials and retries after the 401, and the auth filter logs that at error level. Look
+  for exceptions or timeouts instead.
 - **Zip packaging:** Windows PowerShell 5.1 `Compress-Archive` can write backslash paths that break
   on Linux. Use `deploy.sh` (`dotnet lambda package`). Upstream's `PublishLambda.ps1` isn't used.
 - **Git Bash:** there's no `bc` (use `awk`), and AWS CLI text output ends in `\r\n` (strip it with

@@ -7,7 +7,7 @@ namespace Estranged.Lfs.Data
 {
     public interface IObjectManager
     {
-        Task<IEnumerable<ResponseObject>> DownloadObjects(IList<RequestObject> objects, CancellationToken token);
-        Task<IEnumerable<ResponseObject>> UploadObjects(IList<RequestObject> objects, CancellationToken token);
+        Task<IEnumerable<ResponseObject>> DownloadObjects(string project, IList<RequestObject> objects, CancellationToken token);
+        Task<IEnumerable<ResponseObject>> UploadObjects(string project, IList<RequestObject> objects, CancellationToken token);
     }
 }

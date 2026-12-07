@@ -102,6 +102,8 @@ toxic-lfs changes marked with a `// toxic-lfs:` comment where that helps future 
   brief's claim that only 501 works was wrong for these versions. We return 501 anyway, to be explicit.
   Never mark files `lockable` (git-lfs makes them read-only, and Blender/Unreal can't save them).
 - AWS CLI text output on Windows ends in `\r\n`. Scripts strip it (`awsr` in `scripts/lib.sh`).
+- Escaped-backslash patterns (`grep '\\'`, `[[ $x == *\\* ]]`) proved unreliable in Git Bash and can
+  silently never match. To test for a backslash, compare against a variable: `bs='\'; [[ $x == *"$bs"* ]]`.
 - .NET regex `$` matches before a trailing `\n`, so anchor validation regexes with `\A`…`\z`.
 - The storage bucket is `Retain`, so after `teardown.sh` a redeploy fails until the bucket is removed by
   hand. A Deployment is a snapshot: rename `RestDeployment` if `RestApi.Body` changes.
@@ -129,8 +131,12 @@ toxic-lfs changes marked with a `// toxic-lfs:` comment where that helps future 
   Archived local repos still point at the dead endpoint, on purpose.
 - Repo transferred to `Odd-Acre-Studios` on 2026-12-06.
 - Phase 3 (in progress, 2026-12-06): the code change and tests (59 passing), template (passes
-  validate-template), scripts and README are written. **Not yet deployed.** Pending approvals:
-  `dotnet tool restore` (Amazon.Lambda.Tools) and the first `scripts/deploy.sh`.
+  validate-template), scripts and README are written and committed. `dotnet tool restore` was run, and
+  a local zip check passed (40 entries, no backslash paths). **Not yet deployed:** Matt runs the first
+  `scripts/deploy.sh` himself.
+- Matt doesn't want leftover tooling: after a deploy, propose removing Amazon.Lambda.Tools from the
+  NuGet cache (`~/.nuget/packages/amazon.lambda.tools`). `deploy.sh` deletes its local `build/` zip
+  itself, and runs `dotnet tool restore` again next time, so removal is safe.
 - The LFS username is `toxic`. Matt keeps the password in his password manager and always types it
   himself.
 - Next: Phase 3b (point this machine at toxic-lfs; this includes proposing upgrades to Git for Windows

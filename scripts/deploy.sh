@@ -52,7 +52,10 @@ dotnet lambda package \
 
 # Belt and braces: refuse a zip with backslash paths, or one missing the entry assembly.
 entries="$(unzip -Z1 "$ZIP" | tr -d '\r')"
-grep -q '\\' <<<"$entries" && die "zip contains backslash paths; it would break on Lambda's Linux runtime"
+# (Compare against a variable holding one backslash: escaped-backslash patterns in grep or [[ ]] were
+#  unreliable in Git Bash and could silently skip this check.)
+backslash='\'
+[[ "$entries" != *"$backslash"* ]] || die "zip contains backslash paths; it would break on Lambda's Linux runtime"
 grep -qx 'Estranged.Lfs.Hosting.Lambda.dll' <<<"$entries" || die "zip is missing Estranged.Lfs.Hosting.Lambda.dll at its root"
 
 # Unique key per build so CloudFormation always updates the code: git commit + content hash.
@@ -75,6 +78,7 @@ fi
 
 echo "==> uploading s3://$ARTIFACTS/$CODE_KEY" >&2
 awsr s3 cp "$ZIP" "s3://$ARTIFACTS/$CODE_KEY" --only-show-errors
+rm -rf build   # the uploaded copy in S3 is the one CloudFormation uses
 
 # --- deploy ---
 echo "==> aws cloudformation deploy ($TOXIC_STACK)" >&2

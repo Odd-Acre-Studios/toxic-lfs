@@ -31,7 +31,8 @@ decisions, infra, scripts), update this file and `README.md` in the same piece o
 7. **Never run `git commit`** (Matt's global rule). Stage focused changes and give Matt a one-line
    `git commit -m "..."` (imperative, about 50–72 chars, no trailers). Keep our changes in separate,
    focused commits on top of upstream so merges stay easy.
-8. Admin-only Windows steps: give Matt the exact commands to run in an admin PowerShell.
+8. Admin-only Windows steps: give Matt the exact commands to run in an admin PowerShell 7 (`pwsh`).
+   Use Windows PowerShell 5.1 only if something truly requires it, and say why.
 
 ## Syncing upstream
 
